@@ -1,0 +1,176 @@
+<?xml version="1.0"?>
+
+<robot name="robot" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+	
+    <!--  Colores -->
+
+    <material name="white">
+        <color rgba="1 1 1 1" />
+    </material>
+
+    <material name="orange">
+        <color rgba="1 0.3 0.1 1"/>
+    </material>
+
+    <material name="blue">
+        <color rgba="0.2 0.2 1 1"/>
+    </material>
+
+    <material name="black">
+        <color rgba="0 0 0 1"/>
+    </material>
+
+    <material name="red">
+        <color rgba="1 0 0 1"/>
+    </material>
+
+    <link name="base_footprint"/>
+
+    <link name="base_link">
+        <visual>
+            <origin xyz="0 0 0"/>
+	    <geometry>
+                <box size="0.30 0.25 0.12"/>
+            </geometry>
+        </visual>
+        <collision>
+            <origin xyz="0 0 0"/>
+            <geometry>
+                <box size="0.30 0.25 0.12"/>
+            </geometry>
+        </collision>
+    </link>
+
+    <!--  Joint Base FootPrint - Base Link -->
+
+    <joint name="base_joint" type="fixed">
+        <parent link="base_footprint"/>
+        <child link="base_link"/>
+        <origin xyz="0 0 0.10"/>
+    </joint>
+
+	<!-- Laser -->
+    <link name="base_laser">
+        <visual>
+            <origin xyz="0 0 0" rpy="3.14 0 0"/>
+            <geometry>
+                <cylinder radius="0.03" length="0.04"/>
+            </geometry>
+	    <material name="orange"/>
+        </visual>
+        <collision>
+            <origin xyz="0 0 0" rpy= "3.14 0 0"/>
+            <geometry>
+                <cylinder radius="0.03" length="0.04"/>
+            </geometry>
+        </collision>
+    </link>
+
+	<!--  Joint Laser-Base Link -->
+
+    <joint name="base_scan_joint" type="fixed">
+        <parent link="base_link"/>
+        <child link="base_laser"/>
+        <origin xyz="0 0 0.07" rpy="0 0 0"/>
+    </joint>
+
+    <!-- Rueda Derecha -->
+
+    <link name="right_wheel">
+        <visual>
+            <origin xyz="0 0 0" rpy="1.57 0 0"/>
+            <geometry>
+                <cylinder radius="0.03" length="0.03"/>
+            </geometry>
+        </visual>
+        <collision>
+            <origin xyz="0 0 0" rpy="1.57 0 0"/>
+            <geometry>
+                <cylinder radius="0.03" length="0.03"/>
+            </geometry>
+        </collision>
+    </link>
+
+    <!-- Joint con Rueda Derecha -->
+
+    <joint name="right_wheel_joint" type="continuous">
+        <parent link="base_link"/>
+        <child link="right_wheel"/>
+        <origin xyz="0.15 -0.12 -0.04" rpy="0 0 0"/>
+        <axis xyz="0 1 0"/>
+    </joint>
+
+    <!-- Rueda Izquierda -->
+
+    <link name="left_wheel">
+        <visual>
+            <origin xyz="0 0 0" rpy="-1.57 0 0"/>
+            <geometry>
+                <cylinder radius="0.03" length="0.03"/>
+            </geometry>
+        </visual>
+        <collision>
+            <origin xyz="0 0 0" rpy="-1.57 0 0"/>
+            <geometry>
+                <cylinder radius="0.03" length="0.03"/>
+            </geometry>
+        </collision>
+    </link>
+
+	<!-- Joint con Rueda Izquierda -->
+
+    <joint name="left_wheel_joint" type="continuous">
+        <parent link="base_link"/>
+        <child link="left_wheel"/>
+        <origin xyz="0.15 0.12 -0.04" rpy="0 0 0"/>
+        <axis xyz="0 1 0"/>
+    </joint>
+
+    <!-- Rueda Loca  -->
+
+    <link name="caster_wheel_link_R">
+        <visual>
+            <origin xyz="0 0 0" rpy="1.57 0 0"/>
+            <geometry>
+                <sphere radius="0.03" length="0.03"/>
+            </geometry>
+        </visual>
+        <collision>
+            <origin xyz="0 0 0" rpy="1.57 0 0"/>
+            <geometry>
+                <sphere radius="0.03" length="0.03"/>
+            </geometry>
+        </collision>
+    </link>
+
+	<!-- Joint con Rueda Loca -->
+    <joint name="wheel_caster_joint_R" type="fixed">
+        <parent link="base_link"/>
+        <child link="caster_wheel_link_R"/>
+        <origin xyz="-0.15 -0.12 -0.04"/>
+    </joint>
+
+        <link name="caster_wheel_link_L">
+        <visual>
+            <origin xyz="0 0 0" rpy="-1.57 0 0"/>
+            <geometry>
+                <sphere radius="0.03" length="0.03"/>
+            </geometry>
+        </visual>
+        <collision>
+            <origin xyz="0 0 0" rpy="-1.57 0 0"/>
+            <geometry>
+                <sphere radius="0.03" length="0.03"/>
+            </geometry>
+        </collision>
+    </link>
+
+	<!-- Joint con Rueda Loca -->
+    <joint name="wheel_caster_joint_L" type="fixed">
+        <parent link="base_link"/>
+        <child link="caster_wheel_link_L"/>
+        <origin xyz="-0.15 0.12 -0.04"/>
+    </joint>
+
+</robot>

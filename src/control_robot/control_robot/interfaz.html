@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enhanced Robot Navigation Control</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/roslib@1.3.0/build/roslib.min.js"></script>
+    <style>
+        .map-container {
+            position: relative;
+            width: 100%;
+            height: 500px;
+            background-color: #1f2937;
+            border-radius: 0.5rem;
+            overflow: hidden;
+        }
+        
+        .robot {
+            position: absolute;
+            width: 24px;
+            height: 24px;
+            background-color: #3b82f6;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 10;
+        }
+        
+        .robot-direction {
+            position: absolute;
+            width: 0;
+            height: 0;
+            border-left: 12px solid transparent;
+            border-right: 12px solid transparent;
+            border-bottom: 24px solid #93c5fd;
+            transform-origin: 50% 70%;
+            z-index: 9;
+        }
+        
+        .goal-point {
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            background-color: #10b981;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 8;
+            animation: pulse 1.5s infinite;
+        }
+        
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+        }
+        
+        .obstacle {
+            position: absolute;
+            background-color: #ef4444;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 5;
+        }
+        
+        .mode-active {
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.5);
+        }
+        
+        .status-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 8px;
+        }
+        
+        .notification {
+            animation: slideIn 0.3s ease-out, fadeOut 0.5s ease-in 2.5s forwards;
+        }
+        
+        @keyframes slideIn {
+            from { transform: translateY(20px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        
+        @keyframes fadeOut {
+            from { opacity: 1; }
+            to { opacity: 0; }
+        }
+        
+        .teleop-control {
+            transition: all 0.2s;
+        }
+        
+        .teleop-control:active {
+            transform: scale(0.95);
+            opacity: 0.8;
+        }
+        
+        .grid-lines {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background-image: 
+                linear-gradient(to right, rgba(255,255,255,0.1) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(255,255,255,0.1) 1px, transparent 1px);
+            background-size: 50px 50px;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen">
+    <div class="container mx-auto px-4 py-8">
+        <header class="mb-8">
+            <h1 class="text-3xl font-bold text-center mb-2">Enhanced Robot Navigation Control</h1>
+            <p class="text-center text-gray-400">Advanced control panel for autonomous navigation and teleoperation</p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Connection Panel -->
+            <div class="bg-gray-800 rounded-lg p-6 shadow-lg">
+                <h2 class="text-xl font-semibold mb-4 flex items-center">
+                    <i class="fas fa-plug mr-2"></i> ROS Connection
+                </h2>
+                
+                <div class="mb-4">
+                    <label class="block text-sm font-medium mb-1">ROS Bridge URL</label>
+                    <input type="text" id="rosBridgeUrl" value="ws://localhost:9090" 
+                           class="w-full bg-gray-700 border border-gray-600 rounded-md py-2 px-3 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                
+                <div class="flex space-x-3 mb-4">
+                    <button id="connectBtn" onclick="connectToROS()" 
+                            class="flex-1 bg-blue-600 hover:bg-blue-700 text-white py-2 px-4 rounded-md flex items-center justify-center">
+                        <i class="fas fa-link mr-2"></i> Connect
+                    </button>
+                    <button id="disconnectBtn" onclick="disconnectFromROS()" disabled
+                            class="flex-1 bg-gray-600 hover:bg-gray-700 text-white py-2 px-4 rounded-md flex items-center justify-center">
+                        <i class="fas fa-unlink mr-2"></i> Disconnect
+                    </button>
+                </div>
+                
+                <div id="connectionStatus" class="p-3 rounded-md bg-gray-700 flex items-center">
+                    <div id="statusIndicator" class="status-indicator bg-gray-500"></div>
+                    <span id="statusText">Disconnected</span>
+                </div>
+                
+                <!-- Workspace Configuration -->
+                <div class="mt-6">
+                    <h3 class="text-lg font-medium mb-2 flex items-center">
+                        <i class="fas fa-ruler-combined mr-2"></i> Workspace Settings
+                    </h3>
+                    
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-sm font-medium mb-1">Width (m)</label>
+                            <input type="number" id="workspaceWidth" value="10" min="1" max="50" 
+                                   class="w-full bg-gray-700 border border-gray-600 rounded-md py-2 px-3">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium mb-1">Height (m)</label>
+                            <input type="number" id="workspaceHeight" value="10" min="1" max="50" 
+                                   class="w-full bg-gray-700 border border-gray-600 rounded-md py-2 px-3">
+                        </div>
+                    </div>
+                    
+                    <button onclick="updateWorkspace()" class="w-full mt-3 bg-indigo-600 hover:bg-indigo-700 text-white py-2 px-4 rounded-md">
+                        <i class="fas fa-sync-alt mr-2"></i> Update Workspace
+                    </button>
+                </div>
+            </div>
+
+            <!-- Control Mode Panel -->
+            <div class="bg-gray-800 rounded-lg p-6 shadow-lg">
+                <h2 class="text-xl font-semibold mb-4 flex items-center">
+                    <i class="fas fa-robot mr-2"></i> Control Mode
+                </h2>
+                
+                <div class="grid grid-cols-2 gap-3 mb-4">
+                    <button id="teleopModeBtn" onclick="setControlMode(false)" 
+                            class="py-3 px-4 bg-blue-600 hover:bg-blue-700 rounded-md flex flex-col items-center">
+                        <i class="fas fa-gamepad text-2xl mb-1"></i>
+                        <span>Teleoperation</span>
+                    </button>
+                    
+                    <button id="navModeBtn" onclick="setControlMode(true)" 
+                            class="py-3 px-4 bg-green-600 hover:bg-green-700 rounded-md flex flex-col items-center mode-active">
+                        <i class="fas fa-map-marked-alt text-2xl mb-1"></i>
+                        <span>Navigation</span>
+                    </button>
+                </div>
+                
+                <div class="mb-4">
+                    <label class="block text-sm font-medium mb-1">Navigation Status</label>
+                    <div id="navStatus" class="w-full bg-gray-700 border border-gray-600 rounded-md py-2 px-3 h-10 flex items-center">
+                        <div id="navStatusIndicator" class="status-indicator bg-yellow-500 mr-2"></div>
+                        <span id="navStatusText">Ready for goal</span>
+                    </div>
+                </div>
+                
+                <div class="grid grid-cols-2 gap-2">
+                    <button onclick="clearGoal()" class="bg-red-600 hover:bg-red-700 text-white py-2 px-4 rounded-md">
+                        <i class="fas fa-times mr-2"></i> Cancel
+                    </button>
+                    <button onclick="stopRobot()" class="bg-amber-600 hover:bg-amber-700 text-white py-2 px-4 rounded-md">
+                        <i class="fas fa-stop mr-2"></i> Emergency Stop
+                    </button>
+                </div>
+                
+                <!-- Teleoperation Controls (hidden by default) -->
+                <div id="teleopControls" class="mt-6 hidden">
+                    <h3 class="text-lg font-medium mb-3 text-center">Teleoperation Controls</h3>
+                    
+                    <div class="flex flex-col items-center">
+                        <div class="mb-2">
+                            <button id="forwardBtn" class="teleop-control bg-gray-700 hover:bg-gray-600 text-white w-16 h-16 rounded-full flex items-center justify-center">
+                                <i class="fas fa-arrow-up text-2xl"></i>
+                            </button>
+                        </div>
+                        
+                        <div class="flex space-x-8 mb-2">
+                            <button id="leftBtn" class="teleop-control bg-gray-700 hover:bg-gray-600 text-white w-16 h-16 rounded-full flex items-center justify-center">
+                                <i class="fas fa-arrow-left text-2xl"></i>
+                            </button>
+                            <button id="stopBtn" class="teleop-control bg-red-600 hover:bg-red-700 text-white w-16 h-16 rounded-full flex items-center justify-center">
+                                <i class="fas fa-stop text-2xl"></i>
+                            </button>
+                            <button id="rightBtn" class="teleop-control bg-gray-700 hover:bg-gray-600 text-white w-16 h-16 rounded-full flex items-center justify-center">
+                                <i class="fas fa-arrow-right text-2xl"></i>
+                            </button>
+                        </div>
+                        
+                        <div>
+                            <button id="backwardBtn" class="teleop-control bg-gray-700 hover:bg-gray-600 text-white w-16 h-16 rounded-full flex items-center justify-center">
+                                <i class="fas fa-arrow-down text-2xl"></i>
+                            </button>
+                        </div>
+                        
+                        <div class="mt-4 w-full">
+                            <label class="block text-sm font-medium mb-1">Speed Control</label>
+                            <input type="range" id="speedControl" min="0.1" max="1.0" step="0.1" value="0.5" 
+                                   class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer">
+                            <div class="text-center mt-1">
+                                <span id="speedValue" class="text-sm">0.5 m/s</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Robot Status Panel -->
+            <div class="bg-gray-800 rounded-lg p-6 shadow-lg">
+                <h2 class="text-xl font-semibold mb-4 flex items-center">
+                    <i class="fas fa-info-circle mr-2"></i> Robot Status
+                </h2>
+                
+                <div class="grid grid-cols-2 gap-4 mb-4">
+                    <div class="bg-gray-700 p-3 rounded-md">
+                        <div class="text-sm text-gray-400">Position X</div>
+                        <div id="posX" class="text-xl font-mono">0.00 m</div>
+                    </div>
+                    <div class="bg-gray-700 p-3 rounded-md">
+                        <div class="text-sm text-gray-400">Position Y</div>
+                        <div id="posY" class="text-xl font-mono">0.00 m</div>
+                    </div>
+                    <div class="bg-gray-700 p-3 rounded-md">
+                        <div class="text-sm text-gray-400">Orientation</div>
+                        <div id="orientation" class="text-xl font-mono">0.00 rad</div>
+                    </div>
+                    <div class="bg-gray-700 p-3 rounded-md">
+                        <div class="text-sm text-gray-400">Speed</div>
+                        <div id="speed" class="text-xl font-mono">0.00 m/s</div>
+                    </div>
+                </div>
+                
+                <div class="bg-gray-700 p-3 rounded-md mb-4">
+                    <div class="text-sm text-gray-400">Min Distance to Obstacle</div>
+                    <div id="minDistance" class="text-xl font-mono">0.00 m</div>
+                </div>
+                
+                <div class="bg-gray-700 p-3 rounded-md">
+                    <div class="text-sm text-gray-400">Current Goal</div>
+                    <div id="currentGoal" class="text-md font-mono">None</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Map Section -->
+        <div class="mt-6 bg-gray-800 rounded-lg p-6 shadow-lg">
+            <h2 class="text-xl font-semibold mb-4 flex items-center">
+                <i class="fas fa-map mr-2"></i> Navigation Map
+            </h2>
+            
+            <div id="map" class="map-container">
+                <div class="grid-lines"></div>
+                <div id="robot" class="robot"></div>
+                <div id="robotDirection" class="robot-direction"></div>
+            </div>
+            
+            <div class="mt-4 text-center text-sm text-gray-400">
+                Click on the map to set a navigation goal | 
+                <span id="mapScaleInfo">Scale: 1m = 50px (10m x 10m workspace)</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification Toast -->
+    <div id="notification" class="fixed bottom-4 right-4 bg-gray-800 border-l-4 border-blue-500 text-white px-4 py-3 rounded shadow-lg hidden max-w-sm notification">
+        <div class="flex items-center">
+            <i id="notificationIcon" class="fas fa-info-circle mr-2"></i>
+            <span id="notificationText"></span>
+        </div>
+    </div>
+
+    <script>
+        // ROS2 WebSocket connection
+        let ros = null;
+        let goalPub = null;
+        let cmdVelPub = null;
+        let modeClient = null;
+        let odomSub = null;
+        let scanSub = null;
+
+        // Robot state
+        let robotState = {
+            x: 0,
+            y: 0,
+            theta: 0,
+            linearVel: 0,
+            angularVel: 0,
+            goalX: null,
+            goalY: null,
+            goalReached: false,
+            lidarRanges: [],
+            connected: false,
+            connecting: false,
+            mapWidth: 10,  // meters
+            mapHeight: 10, // meters
+            navigationActive: true,
+            minDistance: 0,
+            teleopSpeed: 0.5,
+            cmdVelInterval: null
+        };
+
+        // DOM elements
+        const rosBridgeUrl = document.getElementById('rosBridgeUrl');
+        const connectBtn = document.getElementById('connectBtn');
+        const disconnectBtn = document.getElementById('disconnectBtn');
+        const connectionStatus = document.getElementById('connectionStatus');
+        const statusIndicator = document.getElementById('statusIndicator');
+        const statusText = document.getElementById('statusText');
+        const teleopModeBtn = document.getElementById('teleopModeBtn');
+        const navModeBtn = document.getElementById('navModeBtn');
+        const navStatus = document.getElementById('navStatus');
+        const navStatusIndicator = document.getElementById('navStatusIndicator');
+        const navStatusText = document.getElementById('navStatusText');
+        const posX = document.getElementById('posX');
+        const posY = document.getElementById('posY');
+        const orientation = document.getElementById('orientation');
+        const speed = document.getElementById('speed');
+        const minDistance = document.getElementById('minDistance');
+        const currentGoal = document.getElementById('currentGoal');
+        const map = document.getElementById('map');
+        const robot = document.getElementById('robot');
+        const robotDirection = document.getElementById('robotDirection');
+        const notification = document.getElementById('notification');
+        const notificationText = document.getElementById('notificationText');
+        const notificationIcon = document.getElementById('notificationIcon');
+        const teleopControls = document.getElementById('teleopControls');
+        const forwardBtn = document.getElementById('forwardBtn');
+        const backwardBtn = document.getElementById('backwardBtn');
+        const leftBtn = document.getElementById('leftBtn');
+        const rightBtn = document.getElementById('rightBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const speedControl = document.getElementById('speedControl');
+        const speedValue = document.getElementById('speedValue');
+        const workspaceWidth = document.getElementById('workspaceWidth');
+        const workspaceHeight = document.getElementById('workspaceHeight');
+        const mapScaleInfo = document.getElementById('mapScaleInfo');
+
+        // Initialize the application
+        function init() {
+            // Set up map click event for navigation goals
+            map.addEventListener('click', handleMapClick);
+            
+            // Set up teleoperation controls
+            setupTeleopControls();
+            
+            // Set up speed control
+            speedControl.addEventListener('input', updateTeleopSpeed);
+            
+            // Update UI
+            updateUI();
+            updateNavStatus();
+            updateMapScaleInfo();
+        }
+
+        // Connect to ROS bridge
+        function connectToROS() {
+            if (robotState.connecting) return;
+            
+            console.log("Connecting to ROS bridge...");
+            robotState.connecting = true;
+            updateConnectionStatus('connecting', 'Connecting...');
+            
+            // Create ROS connection
+            ros = new ROSLIB.Ros({
+                url: rosBridgeUrl.value
+            });
+            
+            ros.on('connection', function() {
+                console.log('Connected to ROS bridge');
+                robotState.connected = true;
+                robotState.connecting = false;
+                updateConnectionStatus('connected', 'Connected');
+                
+                connectBtn.disabled = true;
+                disconnectBtn.disabled = false;
+                
+                // Set up publishers
+                goalPub = new ROSLIB.Topic({
+                    ros: ros,
+                    name: '/goal_point',
+                    messageType: 'geometry_msgs/Point'
+                });
+                
+                cmdVelPub = new ROSLIB.Topic({
+                    ros: ros,
+                    name: '/cmd_vel',
+                    messageType: 'geometry_msgs/Twist'
+                });
+                
+                // Set up service clients
+                modeClient = new ROSLIB.Service({
+                    ros: ros,
+                    name: '/set_control_mode',
+                    serviceType: 'std_srvs/SetBool'
+                });
+                
+                // Set up subscribers
+                odomSub = new ROSLIB.Topic({
+                    ros: ros,
+                    name: '/odom',
+                    messageType: 'nav_msgs/Odometry'
+                });
+                
+                odomSub.subscribe(function(message) {
+                    // Update robot position
+                    robotState.x = message.pose.pose.position.x;
+                    robotState.y = message.pose.pose.position.y;
+                    
+                    // Convert quaternion to Euler angles to get theta
+                    const q = message.pose.pose.orientation;
+                    robotState.theta = Math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z));
+                    
+                    // Update linear and angular velocity
+                    robotState.linearVel = message.twist.twist.linear.x;
+                    robotState.angularVel = message.twist.twist.angular.z;
+                    
+                    updateUI();
+                    
+                    // Check if goal is reached (only in navigation mode)
+                    if (robotState.navigationActive && robotState.goalX !== null && !robotState.goalReached) {
+                        const dx = robotState.goalX - robotState.x;
+                        const dy = robotState.goalY - robotState.y;
+                        const distance = Math.sqrt(dx * dx + dy * dy);
+                        
+                        if (distance < 0.2) { // Threshold for goal reached
+                            robotState.goalReached = true;
+                            updateNavStatus();
+                            showNotification('Goal reached!', 'success');
+                        }
+                    }
+                });
+                
+                scanSub = new ROSLIB.Topic({
+                    ros: ros,
+                    name: '/scan',
+                    messageType: 'sensor_msgs/LaserScan'
+                });
+                
+                scanSub.subscribe(function(message) {
+                    // Update LIDAR ranges (filter out invalid values)
+                    robotState.lidarRanges = message.ranges.filter(
+                        r => r > 0.01 && r < message.range_max && !isNaN(r)
+                    );
+                    
+                    // Update min distance
+                    if (robotState.lidarRanges.length > 0) {
+                        robotState.minDistance = Math.min(...robotState.lidarRanges);
+                        minDistance.textContent = robotState.minDistance.toFixed(2) + " m";
+                    }
+                    
+                    updateMap();
+                });
+                
+                // Set initial mode to navigation (matches your Python default)
+                setControlMode(true);
+                
+                updateUI();
+                showNotification('Successfully connected to ROS bridge!', 'success');
+            });
+            
+            ros.on('error', function(error) {
+                console.error('Error connecting to ROS bridge:', error);
+                robotState.connecting = false;
+                updateConnectionStatus('error', 'Connection failed');
+                showNotification('Failed to connect to ROS bridge', 'error');
+            });
+            
+            ros.on('close', function() {
+                console.log('Disconnected from ROS bridge');
+                robotState.connected = false;
+                robotState.connecting = false;
+                updateConnectionStatus('disconnected', 'Disconnected');
+                connectBtn.disabled = false;
+                disconnectBtn.disabled = true;
+                showNotification('Disconnected from ROS bridge', 'warning');
+                
+                // Clear any active teleop interval
+                if (robotState.cmdVelInterval) {
+                    clearInterval(robotState.cmdVelInterval);
+                    robotState.cmdVelInterval = null;
+                }
+            });
+        }
+
+        // Disconnect from ROS bridge
+        function disconnectFromROS() {
+            if (ros) {
+                ros.close();
+            }
+        }
+
+        // Update connection status UI
+        function updateConnectionStatus(status, text) {
+            statusText.textContent = text;
+            
+            switch(status) {
+                case 'connected':
+                    statusIndicator.className = 'status-indicator bg-green-500';
+                    break;
+                case 'connecting':
+                    statusIndicator.className = 'status-indicator bg-yellow-500 animate-pulse';
+                    break;
+                case 'error':
+                    statusIndicator.className = 'status-indicator bg-red-500';
+                    break;
+                default: // disconnected
+                    statusIndicator.className = 'status-indicator bg-gray-500';
+            }
+        }
+
+        // Set control mode (teleop or navigation)
+        function setControlMode(navigationMode) {
+            if (!robotState.connected) {
+                showNotification('Not connected to ROS', 'error');
+                return;
+            }
+            
+            robotState.navigationActive = navigationMode;
+            
+            // Update UI
+            if (navigationMode) {
+                teleopModeBtn.classList.remove('mode-active');
+                navModeBtn.classList.add('mode-active');
+                teleopControls.classList.add('hidden');
+                showNotification('Navigation mode activated', 'success');
+                
+                // Stop any active teleop commands
+                stopTeleop();
+            } else {
+                teleopModeBtn.classList.add('mode-active');
+                navModeBtn.classList.remove('mode-active');
+                teleopControls.classList.remove('hidden');
+                showNotification('Teleoperation mode activated', 'info');
+            }
+            
+            // Send mode change to robot
+            const request = new ROSLIB.ServiceRequest({
+                data: navigationMode
+            });
+            
+            modeClient.callService(request, function(result) {
+                console.log('Mode change result:', result);
+                updateNavStatus();
+            });
+        }
+
+        // Update navigation status display
+        function updateNavStatus() {
+            if (!robotState.navigationActive) {
+                navStatusText.textContent = "Teleoperation mode";
+                navStatusIndicator.className = 'status-indicator bg-blue-500 mr-2';
+                return;
+            }
+            
+            if (robotState.goalX === null) {
+                navStatusText.textContent = "Ready for goal";
+                navStatusIndicator.className = 'status-indicator bg-green-500 mr-2';
+            } else if (robotState.goalReached) {
+                navStatusText.textContent = "Goal reached!";
+                navStatusIndicator.className = 'status-indicator bg-purple-500 mr-2';
+            } else {
+                navStatusText.textContent = "Navigating to goal...";
+                navStatusIndicator.className = 'status-indicator bg-yellow-500 mr-2 animate-pulse';
+            }
+        }
+
+        // Handle map click for setting navigation goals
+        function handleMapClick(event) {
+            if (!robotState.navigationActive) {
+                showNotification('Switch to navigation mode to set goals', 'warning');
+                return;
+            }
+            
+            if (!robotState.connected) {
+                showNotification('Not connected to ROS', 'error');
+                return;
+            }
+            
+            const rect = map.getBoundingClientRect();
+            const scale = map.clientWidth / robotState.mapWidth;
+            const centerX = map.clientWidth / 2;
+            const centerY = map.clientHeight / 2;
+            
+            // Calculate clicked position in robot coordinates
+            const clickX = (event.clientX - rect.left - centerX) / scale;
+            const clickY = (centerY - (event.clientY - rect.top)) / scale;
+            
+            setGoal(clickX, clickY);
+        }
+
+        // Set navigation goal
+        function setGoal(x, y) {
+            robotState.goalX = x;
+            robotState.goalY = y;
+            robotState.goalReached = false;
+            
+            // Create Point message for goal
+            const goal = new ROSLIB.Message({
+                x: x,
+                y: y,
+                z: 0
+            });
+            
+            if (ros && ros.isConnected && goalPub) {
+                goalPub.publish(goal);
+                showNotification(`New goal set at (${x.toFixed(2)}, ${y.toFixed(2)})`, 'success');
+                updateNavStatus();
+                currentGoal.textContent = `(${x.toFixed(2)}, ${y.toFixed(2)})`;
+            }
+            
+            updateMap();
+        }
+
+        // Clear current goal
+        function clearGoal() {
+            robotState.goalX = null;
+            robotState.goalY = null;
+            robotState.goalReached = false;
+            updateMap();
+            updateNavStatus();
+            currentGoal.textContent = 'None';
+            showNotification('Navigation canceled', 'info');
+        }
+
+        // Emergency stop
+        function stopRobot() {
+            if (!robotState.connected) return;
+            
+            const twist = new ROSLIB.Message({
+                linear: { x: 0, y: 0, z: 0 },
+                angular: { x: 0, y: 0, z: 0 }
+            });
+            
+            if (cmdVelPub) {
+                cmdVelPub.publish(twist);
+            }
+            
+            // If in teleop mode, stop any active commands
+            if (!robotState.navigationActive) {
+                stopTeleop();
+            }
+            
+            showNotification('Emergency stop activated', 'warning');
+        }
+
+        // Update the map visualization
+        function updateMap() {
+            const scale = map.clientWidth / robotState.mapWidth;
+            const centerX = map.clientWidth / 2;
+            const centerY = map.clientHeight / 2;
+            
+            // Calculate robot position on map
+            const robotX = centerX + robotState.x * scale;
+            const robotY = centerY - robotState.y * scale; // Invert Y axis
+            
+            // Update robot position
+            robot.style.left = `${robotX}px`;
+            robot.style.top = `${robotY}px`;
+            
+            // Update robot direction
+            robotDirection.style.left = `${robotX}px`;
+            robotDirection.style.top = `${robotY}px`;
+            robotDirection.style.transform = `translate(-50%, -50%) rotate(${robotState.theta}rad)`;
+            
+            // Clear previous goal point
+            const oldGoal = document.querySelector('.goal-point');
+            if (oldGoal) oldGoal.remove();
+            
+            // Add new goal point if exists
+            if (robotState.goalX !== null && robotState.goalY !== null) {
+                const goalX = centerX + robotState.goalX * scale;
+                const goalY = centerY - robotState.goalY * scale;
+                
+                const goalPoint = document.createElement('div');
+                goalPoint.className = 'goal-point';
+                goalPoint.style.left = `${goalX}px`;
+                goalPoint.style.top = `${goalY}px`;
+                map.appendChild(goalPoint);
+            }
+            
+            // Clear old obstacles
+            const oldObstacles = document.querySelectorAll('.obstacle');
+            oldObstacles.forEach(el => el.remove());
+            
+            // Add obstacles from LIDAR data
+            if (robotState.lidarRanges.length > 0) {
+                const angleIncrement = (2 * Math.PI) / robotState.lidarRanges.length;
+                
+                for (let i = 0; i < robotState.lidarRanges.length; i += 5) {
+                    const distance = robotState.lidarRanges[i];
+                    if (distance < 3.0) { // Only show close obstacles
+                        const angle = i * angleIncrement;
+                        const obstacleX = robotX + Math.cos(angle + robotState.theta) * distance * scale;
+                        const obstacleY = robotY - Math.sin(angle + robotState.theta) * distance * scale;
+                        
+                        const obstacle = document.createElement('div');
+                        obstacle.className = 'obstacle';
+                        obstacle.style.left = `${obstacleX}px`;
+                        obstacle.style.top = `${obstacleY}px`;
+                        obstacle.style.width = `${Math.max(5, 30 - distance * 5)}px`;
+                        obstacle.style.height = `${Math.max(5, 30 - distance * 5)}px`;
+                        map.appendChild(obstacle);
+                    }
+                }
+            }
+        }
+
+        // Update UI elements
+        function updateUI() {
+            posX.textContent = robotState.x.toFixed(2) + ' m';
+            posY.textContent = robotState.y.toFixed(2) + ' m';
+            orientation.textContent = robotState.theta.toFixed(2) + ' rad';
+            speed.textContent = Math.abs(robotState.linearVel).toFixed(2) + ' m/s';
+            
+            updateMap();
+        }
+
+        // Setup teleoperation controls
+        function setupTeleopControls() {
+            // Forward
+            forwardBtn.addEventListener('mousedown', () => sendTeleopCommand(robotState.teleopSpeed, 0));
+            forwardBtn.addEventListener('mouseup', stopTeleop);
+            forwardBtn.addEventListener('mouseleave', stopTeleop);
+            
+            // Backward
+            backwardBtn.addEventListener('mousedown', () => sendTeleopCommand(-robotState.teleopSpeed, 0));
+            backwardBtn.addEventListener('mouseup', stopTeleop);
+            backwardBtn.addEventListener('mouseleave', stopTeleop);
+            
+            // Left
+            leftBtn.addEventListener('mousedown', () => sendTeleopCommand(0, robotState.teleopSpeed));
+            leftBtn.addEventListener('mouseup', stopTeleop);
+            leftBtn.addEventListener('mouseleave', stopTeleop);
+            
+            // Right
+            rightBtn.addEventListener('mousedown', () => sendTeleopCommand(0, -robotState.teleopSpeed));
+            rightBtn.addEventListener('mouseup', stopTeleop);
+            rightBtn.addEventListener('mouseleave', stopTeleop);
+            
+            // Stop
+            stopBtn.addEventListener('click', stopTeleop);
+            
+            // Touch support for mobile
+            forwardBtn.addEventListener('touchstart', () => sendTeleopCommand(robotState.teleopSpeed, 0));
+            forwardBtn.addEventListener('touchend', stopTeleop);
+            
+            backwardBtn.addEventListener('touchstart', () => sendTeleopCommand(-robotState.teleopSpeed, 0));
+            backwardBtn.addEventListener('touchend', stopTeleop);
+            
+            leftBtn.addEventListener('touchstart', () => sendTeleopCommand(0, robotState.teleopSpeed));
+            leftBtn.addEventListener('touchend', stopTeleop);
+            
+            rightBtn.addEventListener('touchstart', () => sendTeleopCommand(0, -robotState.teleopSpeed));
+            rightBtn.addEventListener('touchend', stopTeleop);
+        }
+
+        // Send teleoperation command
+        function sendTeleopCommand(linear, angular) {
+            if (!robotState.connected || robotState.navigationActive) return;
+            
+            // Clear any existing interval
+            if (robotState.cmdVelInterval) {
+                clearInterval(robotState.cmdVelInterval);
+            }
+            
+            // Send command immediately
+            const twist = new ROSLIB.Message({
+                linear: { x: linear, y: 0, z: 0 },
+                angular: { x: 0, y: 0, z: angular }
+            });
+            
+            if (cmdVelPub) {
+                cmdVelPub.publish(twist);
+            }
+            
+            // Set up interval to keep sending command while button is pressed
+            robotState.cmdVelInterval = setInterval(() => {
+                if (cmdVelPub) {
+                    cmdVelPub.publish(twist);
+                }
+            }, 100);
+        }
+
+        // Stop teleoperation
+        function stopTeleop() {
+            if (robotState.cmdVelInterval) {
+                clearInterval(robotState.cmdVelInterval);
+                robotState.cmdVelInterval = null;
+            }
+            
+            if (!robotState.connected || robotState.navigationActive) return;
+            
+            const twist = new ROSLIB.Message({
+                linear: { x: 0, y: 0, z: 0 },
+                angular: { x: 0, y: 0, z: 0 }
+            });
+            
+            if (cmdVelPub) {
+                cmdVelPub.publish(twist);
+            }
+        }
+
+        // Update teleoperation speed
+        function updateTeleopSpeed() {
+            robotState.teleopSpeed = parseFloat(speedControl.value);
+            speedValue.textContent = robotState.teleopSpeed.toFixed(1) + ' m/s';
+        }
+
+        // Update workspace dimensions
+        function updateWorkspace() {
+            const newWidth = parseFloat(workspaceWidth.value);
+            const newHeight = parseFloat(workspaceHeight.value);
+            
+            if (newWidth > 0 && newHeight > 0) {
+                robotState.mapWidth = newWidth;
+                robotState.mapHeight = newHeight;
+                updateMap();
+                updateMapScaleInfo();
+                showNotification(`Workspace updated to ${newWidth}m x ${newHeight}m`, 'success');
+            } else {
+                showNotification('Invalid workspace dimensions', 'error');
+            }
+        }
+
+        // Update map scale information
+        function updateMapScaleInfo() {
+            const scale = map.clientWidth / robotState.mapWidth;
+            mapScaleInfo.textContent = `Scale: 1m = ${Math.round(scale)}px (${robotState.mapWidth}m x ${robotState.mapHeight}m workspace)`;
+        }
+
+        // Show notification toast
+        function showNotification(message, type) {
+            notificationText.textContent = message;
+            
+            // Set icon and color based on type
+            switch(type) {
+                case 'success':
+                    notification.className = 'fixed bottom-4 right-4 bg-gray-800 border-l-4 border-green-500 text-white px-4 py-3 rounded shadow-lg flex items-center max-w-sm notification';
+                    notificationIcon.className = 'fas fa-check-circle mr-2 text-green-500';
+                    break;
+                case 'error':
+                    notification.className = 'fixed bottom-4 right-4 bg-gray-800 border-l-4 border-red-500 text-white px-4 py-3 rounded shadow-lg flex items-center max-w-sm notification';
+                    notificationIcon.className = 'fas fa-exclamation-circle mr-2 text-red-500';
+                    break;
+                case 'warning':
+                    notification.className = 'fixed bottom-4 right-4 bg-gray-800 border-l-4 border-yellow-500 text-white px-4 py-3 rounded shadow-lg flex items-center max-w-sm notification';
+                    notificationIcon.className = 'fas fa-exclamation-triangle mr-2 text-yellow-500';
+                    break;
+                default: // info
+                    notification.className = 'fixed bottom-4 right-4 bg-gray-800 border-l-4 border-blue-500 text-white px-4 py-3 rounded shadow-lg flex items-center max-w-sm notification';
+                    notificationIcon.className = 'fas fa-info-circle mr-2 text-blue-500';
+            }
+            
+            notification.classList.remove('hidden');
+            
+            // Auto-hide after 3 seconds
+            setTimeout(() => {
+                notification.classList.add('hidden');
+            }, 3000);
+        }
+
+        // Initialize the application when the page loads
+        window.addEventListener('load', init);
+    </script>
+</body>
+</html>
