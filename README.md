@@ -1,5 +1,9 @@
 # 🌊 Robot Autónomo de Limpieza de Playas
 
+<p align="center">
+  <img src="assets/robot.gif" width="600"/>
+</p>
+
 Sistema robótico autónomo orientado a la limpieza de playas, diseñado para navegar de manera inteligente mediante sensores, algoritmos reactivos de navegación y una interfaz gráfica de supervisión y control.
 
 ---
